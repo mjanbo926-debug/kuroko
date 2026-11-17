@@ -67,10 +67,12 @@ export default function PatientList() {
       {/* 月次報告書ステータスサマリー（正社員先のみ） */}
       {tab === 'fullTime' && filtered.length > 0 && (() => {
         const eligible = filtered.filter(p => !p.isTrial);
-        const isNoVisit = (p) =>
-          (p.hospitalized && p.hospitalizedFrom && !p.hospitalizedUntil) ||
-          (p.paused && p.pausedFrom && !p.pausedUntil) ||
-          reports.some(r => r.patientId === p.id && r.type === 'ft-monthly' && r.year === cy && r.month === cm && r.noVisit);
+        const isNoVisit = (p) => {
+          const effResume = p.hospitalResumeDate || p.hospitalizedUntil;
+          return (p.hospitalized && p.hospitalizedFrom && p.hospitalizedFrom <= todayStr && !(effResume && todayStr >= effResume)) ||
+            (p.paused && p.pausedFrom && p.pausedFrom <= todayStr && !p.pausedUntil) ||
+            reports.some(r => r.patientId === p.id && r.type === 'ft-monthly' && r.year === cy && r.month === cm && r.noVisit);
+        };
         const noVisitIds = new Set(eligible.filter(isNoVisit).map(p => p.id));
         const total = eligible.filter(p => !noVisitIds.has(p.id)).length;
         const done = eligible.filter(p => !noVisitIds.has(p.id) && reports.some(r =>
@@ -99,8 +101,11 @@ export default function PatientList() {
             );
             const pauseStarted = p.paused && p.pausedFrom && p.pausedFrom <= todayStr && !p.pausedUntil;
             const pauseScheduled = p.paused && p.pausedFrom && p.pausedFrom > todayStr;
+            const effectiveResume = p.hospitalResumeDate || p.hospitalizedUntil;
+            const hospitalActive = p.hospitalized && p.hospitalizedFrom && p.hospitalizedFrom <= todayStr && !(effectiveResume && todayStr >= effectiveResume);
+            const hospitalScheduled = p.hospitalized && p.hospitalizedFrom && p.hospitalizedFrom > todayStr;
             const isNoVisitMonth =
-              (p.hospitalized && p.hospitalizedFrom && !p.hospitalizedUntil) ||
+              hospitalActive ||
               pauseStarted ||
               !!monthReport?.noVisit;
             const hasMonthlyReport = !isNoVisitMonth && !!monthReport;
@@ -109,6 +114,8 @@ export default function PatientList() {
                 hasMonthlyReport={hasMonthlyReport}
                 isNoVisitMonth={isNoVisitMonth}
                 pauseScheduled={pauseScheduled ? p.pausedFrom : null}
+                hospitalScheduled={hospitalScheduled ? p.hospitalizedFrom : null}
+                hospitalActive={hospitalActive}
                 onClick={() => navigate('patient-detail', { patient: p })} />
             );
           })}
@@ -135,7 +142,7 @@ export default function PatientList() {
   );
 }
 
-function PatientCard({ patient, onClick, terminated, hasMonthlyReport, isNoVisitMonth, pauseScheduled }) {
+function PatientCard({ patient, onClick, terminated, hasMonthlyReport, isNoVisitMonth, pauseScheduled, hospitalScheduled, hospitalActive }) {
   const days = Array.isArray(patient.visitDays)
     ? patient.visitDays.join('・')
     : (patient.visitDays || '');
@@ -178,6 +185,12 @@ function PatientCard({ patient, onClick, terminated, hasMonthlyReport, isNoVisit
             patient.type === 'fullTime' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>
             {patient.type === 'fullTime' ? '正社員先' : '副業先'}
           </span>
+          {!terminated && hospitalActive && (
+            <span className="text-xs text-red-600 font-medium">入院中</span>
+          )}
+          {!terminated && hospitalScheduled && (
+            <span className="text-xs text-orange-500 font-medium">{hospitalScheduled.replace(/-/g, '/').slice(5)}〜入院予定</span>
+          )}
           {patient.paused && !patient.pausedUntil && !terminated && (
             pauseScheduled
               ? <span className="text-xs text-yellow-600 font-medium">{pauseScheduled.replace(/-/g, '/').slice(5)}〜休止予定</span>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../App';
-import { Edit, FileText, Clock, ChevronRight, ChevronDown, ChevronUp, MapPin, Calendar, AlertCircle, User, NotebookPen, BedDouble, Plus, Trash2, XCircle, AlertTriangle, ClipboardList, CheckSquare, Square, ClipboardPen, PauseCircle } from 'lucide-react';
+import { Edit, FileText, Clock, ChevronRight, ChevronDown, ChevronUp, MapPin, Calendar, AlertCircle, User, NotebookPen, BedDouble, Plus, Trash2, XCircle, AlertTriangle, ClipboardList, CheckSquare, Square, ClipboardPen, PauseCircle, Send } from 'lucide-react';
 import { formatDate, REPORT_LABELS, generateId } from '../../utils/helpers';
 
 const ADL_LABELS = [
@@ -617,6 +617,24 @@ export default function PatientDetail() {
 
       {/* 副業先：日報セクション */}
 
+      {/* 申し送り作成 */}
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+        <h3 className="text-sm font-semibold text-gray-600 mb-3">申し送り・報告書</h3>
+        <button
+          onClick={() => navigate('handover-report', { patient })}
+          className="w-full flex items-center justify-between p-4 rounded-xl border bg-indigo-50 border-indigo-200 hover:bg-indigo-100 transition-all mb-2"
+        >
+          <div className="flex items-center gap-3">
+            <Send size={20} className="text-indigo-600" />
+            <div className="text-left">
+              <div className="font-semibold text-sm text-indigo-800">申し送り作成</div>
+              <div className="text-xs text-gray-500">日報・月次報告書をまとめてテキストで共有</div>
+            </div>
+          </div>
+          <ChevronRight size={18} className="text-gray-400" />
+        </button>
+      </div>
+
       {/* 報告書作成 */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
         <h3 className="text-sm font-semibold text-gray-600 mb-3">報告書作成</h3>
@@ -912,62 +930,84 @@ export default function PatientDetail() {
 
 function HospitalizationPanel({ patient, patients, savePatients }) {
   const [fromDate, setFromDate] = useState(patient.hospitalizedFrom || '');
-  const [untilDate, setUntilDate] = useState(patient.hospitalizedUntil || '');
+  const [dischargeDate, setDischargeDate] = useState(patient.hospitalizedUntil || '');
+  const [resumeDate, setResumeDate] = useState(patient.hospitalResumeDate || '');
 
-  const save = (hospitalized, from, until) => {
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const save = (hospitalized, from, discharge, resume) => {
     const updated = patients.map(p =>
       p.id !== patient.id ? p : {
         ...p,
         hospitalized,
         hospitalizedFrom: from || undefined,
-        hospitalizedUntil: until || undefined,
+        hospitalizedUntil: discharge || undefined,
+        hospitalResumeDate: resume || undefined,
       }
     );
     savePatients(updated);
   };
 
   const isHospitalized = !!patient.hospitalized;
+  const effectiveResume = patient.hospitalResumeDate || patient.hospitalizedUntil;
+  const isScheduled = isHospitalized && patient.hospitalizedFrom && patient.hospitalizedFrom > todayStr;
+  const isActive = isHospitalized && patient.hospitalizedFrom && patient.hospitalizedFrom <= todayStr
+    && !(effectiveResume && todayStr >= effectiveResume);
+
+  const borderCls = isActive ? 'bg-red-50 border-red-200' : isScheduled ? 'bg-orange-50 border-orange-200' : 'bg-white border-gray-100';
+  const inputCls = isActive ? 'border-red-200 focus:ring-red-300' : 'border-gray-200 focus:ring-orange-300';
 
   return (
-    <div className={`rounded-2xl shadow-sm border p-4 ${isHospitalized ? 'bg-red-50 border-red-200' : 'bg-white border-gray-100'}`}>
+    <div className={`rounded-2xl shadow-sm border p-4 ${borderCls}`}>
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-          <BedDouble size={16} className={isHospitalized ? 'text-red-500' : 'text-gray-400'} />
+          <BedDouble size={16} className={isActive ? 'text-red-500' : isScheduled ? 'text-orange-500' : 'text-gray-400'} />
           入院管理
-          {isHospitalized && <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-bold">入院中</span>}
+          {isActive && <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full font-bold">入院中</span>}
+          {isScheduled && <span className="text-xs bg-orange-400 text-white px-2 py-0.5 rounded-full font-bold">入院予定</span>}
         </div>
-        {isHospitalized ? (
+        {isHospitalized && (
           <button
-            onClick={() => { save(false, '', ''); setFromDate(''); setUntilDate(''); }}
+            onClick={() => { save(false, '', '', ''); setFromDate(''); setDischargeDate(''); setResumeDate(''); }}
             className="text-xs text-gray-400 hover:text-red-500 transition-colors">解除</button>
-        ) : (
+        )}
+      </div>
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-500 w-20 shrink-0">入院日</span>
+          <input type="date" value={fromDate}
+            onChange={e => { setFromDate(e.target.value); if (isHospitalized) save(true, e.target.value, dischargeDate, resumeDate); }}
+            className={`flex-1 px-3 py-2 border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 ${inputCls}`} />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-500 w-20 shrink-0">退院日</span>
+          <input type="date" value={dischargeDate}
+            onChange={e => { setDischargeDate(e.target.value); if (isHospitalized) save(true, fromDate, e.target.value, resumeDate); }}
+            className={`flex-1 px-3 py-2 border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 ${inputCls}`} />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-500 w-20 shrink-0">施術再開日</span>
+          <input type="date" value={resumeDate}
+            onChange={e => { setResumeDate(e.target.value); if (isHospitalized) save(true, fromDate, dischargeDate, e.target.value); }}
+            className={`flex-1 px-3 py-2 border rounded-lg text-sm bg-white focus:outline-none focus:ring-2 ${inputCls}`} />
+        </div>
+        {isHospitalized && (resumeDate || dischargeDate) && (
+          <p className="text-xs text-green-600 font-medium pt-1">
+            {(resumeDate || dischargeDate).replace(/-/g, '/')}より施術再開
+          </p>
+        )}
+        {!isHospitalized && (
           <button
-            onClick={() => { save(true, fromDate || new Date().toISOString().split('T')[0], ''); setFromDate(f => f || new Date().toISOString().split('T')[0]); }}
-            className="text-xs bg-red-100 text-red-600 px-3 py-1.5 rounded-lg font-medium hover:bg-red-200 transition-colors">
-            入院を記録する
+            onClick={() => {
+              const from = fromDate || todayStr;
+              save(true, from, dischargeDate, resumeDate);
+              if (!fromDate) setFromDate(from);
+            }}
+            className="w-full mt-1 py-2 bg-red-100 text-red-600 rounded-xl text-sm font-semibold hover:bg-red-200 transition-colors">
+            {fromDate && fromDate > todayStr ? '入院予定を記録する' : '入院を記録する'}
           </button>
         )}
       </div>
-      {isHospitalized && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500 w-20 shrink-0">入院開始日</span>
-            <input type="date" value={fromDate}
-              onChange={e => { setFromDate(e.target.value); save(true, e.target.value, untilDate); }}
-              className="flex-1 px-3 py-2 border border-red-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-300" />
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500 w-20 shrink-0">退院・再開日</span>
-            <input type="date" value={untilDate}
-              onChange={e => { setUntilDate(e.target.value); save(true, fromDate, e.target.value); }}
-              placeholder="入院継続中は空欄"
-              className="flex-1 px-3 py-2 border border-red-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-300" />
-          </div>
-          {untilDate && (
-            <p className="text-xs text-green-600 font-medium pt-1">{untilDate.replace(/-/g, '/')}より施術再開</p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

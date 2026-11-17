@@ -85,7 +85,8 @@ export default function ScheduleView() {
   const isPatientHospitalized = (p, dateStr) => {
     if (!p.hospitalized || !p.hospitalizedFrom) return false;
     if (dateStr < p.hospitalizedFrom) return false;
-    if (p.hospitalizedUntil && dateStr >= p.hospitalizedUntil) return false;
+    const resumeDate = p.hospitalResumeDate || p.hospitalizedUntil;
+    if (resumeDate && dateStr >= resumeDate) return false;
     return true;
   };
 

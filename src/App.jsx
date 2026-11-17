@@ -11,6 +11,7 @@ import FullTimeExperienceReport from './components/Reports/FullTimeExperienceRep
 import FullTimeMonthlyReport from './components/Reports/FullTimeMonthlyReport';
 import PartTimeExperienceReport from './components/Reports/PartTimeExperienceReport';
 import PartTimeSixMonthReport from './components/Reports/PartTimeSixMonthReport';
+import HandoverReport from './components/Reports/HandoverReport';
 import Settings from './components/Settings/Settings';
 import ScheduleView from './components/Schedule/ScheduleView';
 import DailyReport from './components/Schedule/DailyReport';
@@ -82,6 +83,7 @@ export default function App() {
     'daily-report': <DailyReport />,
     'stats': <MonthlyStats />,
     'settings': <Settings />,
+    'handover-report': <HandoverReport />,
   };
 
   return (
