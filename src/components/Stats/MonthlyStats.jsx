@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { useApp } from '../../App';
 import { ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, Gift } from 'lucide-react';
+import { isJapaneseHoliday } from '../../utils/helpers';
 
 const VISIT_LIMIT = 16;
+const INCENTIVE_PER_DAY = 8;
+const INCENTIVE_UNIT = 1000;
 
 function getMonthDates(year, month) {
   const dates = [];
@@ -39,12 +42,14 @@ function formatDate(dateStr) {
 }
 
 export default function MonthlyStats() {
-  const { patients, dailyReports, reports } = useApp();
+  const { patients, dailyReports, reports, settings, saveSettings } = useApp();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
+  const [workdaysDraft, setWorkdaysDraft] = useState(null);
 
   const shiftMonth = (delta) => {
+    setWorkdaysDraft(null);
     let m = month + delta;
     let y = year;
     if (m > 12) { m = 1; y++; }
@@ -73,19 +78,26 @@ export default function MonthlyStats() {
   // 16回以上の患者
   const overLimitPatients = patients.filter(p => (visitCountMap[p.id] || 0) >= VISIT_LIMIT);
 
-  // インセンティブ集計（平日のみ、正社員先8名超えた分）
-  const ftPatientIds = new Set(fullTimePatients.map(p => p.id));
-  const incentiveDays = [];
-  monthReports.forEach(r => {
-    const d = new Date(r.date + 'T00:00:00');
-    const dow = d.getDay();
-    if (dow === 0 || dow === 6) return; // 土日除外
-    const ftVisited = (r.visits || []).filter(v => v.visited && ftPatientIds.has(v.patientId)).length;
-    if (ftVisited > 8) {
-      incentiveDays.push({ date: r.date, total: ftVisited, bonus: ftVisited - 8 });
-    }
-  });
-  const totalIncentive = incentiveDays.reduce((s, d) => s + d.bonus, 0);
+  // インセンティブ集計：正社員先の月合計 −（1日8件 × 営業日数）、1件1,000円
+  const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+  const autoWorkdays = dates.filter(ds => {
+    const dow = new Date(ds + 'T00:00:00').getDay();
+    return dow !== 0 && dow !== 6 && !isJapaneseHoliday(ds);
+  }).length;
+  const savedWorkdays = settings?.incentiveWorkdays?.[monthKey];
+  const workdays = Number.isInteger(savedWorkdays) ? savedWorkdays : autoWorkdays;
+  const baseCount = INCENTIVE_PER_DAY * workdays;
+  const incentiveTarget = Math.max(0, totalFT - baseCount);
+  const incentiveAmount = incentiveTarget * INCENTIVE_UNIT;
+  const remainingToBase = Math.max(0, baseCount - totalFT);
+
+  const setWorkdays = (raw) => {
+    const next = { ...(settings?.incentiveWorkdays || {}) };
+    const n = parseInt(raw, 10);
+    if (raw === '' || Number.isNaN(n) || n < 0) delete next[monthKey];
+    else next[monthKey] = n;
+    saveSettings({ ...settings, incentiveWorkdays: next });
+  };
 
   // 副業先：施術報告書リマインダー（要フラグが立っている患者のみ）
   const ptReportReminders = partTimePatients
@@ -163,36 +175,47 @@ export default function MonthlyStats() {
       </div>
 
       {/* インセンティブ集計 */}
-      <div className={`rounded-2xl shadow-sm border p-4 space-y-3 ${totalIncentive > 0 ? 'bg-purple-50 border-purple-200' : 'bg-white border-gray-100'}`}>
+      <div className={`rounded-2xl shadow-sm border p-4 space-y-3 ${incentiveTarget > 0 ? 'bg-purple-50 border-purple-200' : 'bg-white border-gray-100'}`}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Gift size={16} className={totalIncentive > 0 ? 'text-purple-600' : 'text-gray-400'} />
-            <span className={`text-sm font-semibold ${totalIncentive > 0 ? 'text-purple-800' : 'text-gray-600'}`}>インセンティブ（正社員先・平日9名目〜）</span>
+            <Gift size={16} className={incentiveTarget > 0 ? 'text-purple-600' : 'text-gray-400'} />
+            <span className={`text-sm font-semibold ${incentiveTarget > 0 ? 'text-purple-800' : 'text-gray-600'}`}>インセンティブ（正社員先のみ）</span>
           </div>
-          <span className={`text-2xl font-bold ${totalIncentive > 0 ? 'text-purple-700' : 'text-gray-400'}`}>
-            {totalIncentive}<span className="text-sm font-normal ml-1">件</span>
+          <span className={`text-2xl font-bold ${incentiveTarget > 0 ? 'text-purple-700' : 'text-gray-400'}`}>
+            {incentiveAmount.toLocaleString()}<span className="text-sm font-normal ml-1">円</span>
           </span>
         </div>
-        {incentiveDays.length > 0 && (
-          <div className="space-y-1.5">
-            {incentiveDays.map(({ date, total, bonus }) => {
-              const d = new Date(date + 'T00:00:00');
-              const label = `${d.getMonth() + 1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）`;
-              return (
-                <div key={date} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-purple-100">
-                  <span className="text-sm text-gray-700">{label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400">計{total}名</span>
-                    <span className="text-sm font-bold text-purple-600">+{bonus}件</span>
-                  </div>
-                </div>
-              );
-            })}
+        <div className="bg-white rounded-xl border border-purple-100 divide-y divide-gray-50 text-sm">
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-gray-600">営業日数（土日祝を除く）</span>
+            <div className="flex items-center gap-2">
+              <input type="number" min="0" inputMode="numeric" value={workdaysDraft ?? workdays}
+                onChange={e => { setWorkdaysDraft(e.target.value); if (e.target.value !== '') setWorkdays(e.target.value); }}
+                onBlur={() => { if (workdaysDraft === '') setWorkdays(''); setWorkdaysDraft(null); }}
+                className="w-16 px-2 py-1 border border-gray-200 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-purple-300" />
+              <span className="text-gray-400">日</span>
+              {Number.isInteger(savedWorkdays) && savedWorkdays !== autoWorkdays && (
+                <button onClick={() => setWorkdays('')} className="text-xs text-purple-600 hover:underline">自動（{autoWorkdays}日）に戻す</button>
+              )}
+            </div>
           </div>
-        )}
-        {incentiveDays.length === 0 && (
-          <p className="text-xs text-gray-400">今月はインセンティブ対象の日はありません</p>
-        )}
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-gray-600">基準回数（{INCENTIVE_PER_DAY}回 × {workdays}日）</span>
+            <span className="font-semibold text-gray-800">{baseCount}回</span>
+          </div>
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-gray-600">正社員先の訪問回数</span>
+            <span className="font-semibold text-gray-800">{totalFT}回</span>
+          </div>
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-gray-600">対象件数</span>
+            <span className="font-semibold text-purple-700">{incentiveTarget}件</span>
+          </div>
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-gray-600">基準まであと</span>
+            <span className="font-semibold text-gray-800">{remainingToBase > 0 ? `${remainingToBase}回` : '基準超え'}</span>
+          </div>
+        </div>
       </div>
 
       {/* 患者ごと：正社員先 */}
