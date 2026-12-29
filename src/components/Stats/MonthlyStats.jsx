@@ -82,7 +82,8 @@ export default function MonthlyStats() {
   const monthKey = `${year}-${String(month).padStart(2, '0')}`;
   const autoWorkdays = dates.filter(ds => {
     const dow = new Date(ds + 'T00:00:00').getDay();
-    return dow !== 0 && dow !== 6 && !isJapaneseHoliday(ds);
+    const inCustomHoliday = (settings?.holidays || []).some(h => ds >= h.start && ds <= h.end);
+    return dow !== 0 && dow !== 6 && !isJapaneseHoliday(ds) && !inCustomHoliday;
   }).length;
   const savedWorkdays = settings?.incentiveWorkdays?.[monthKey];
   const workdays = Number.isInteger(savedWorkdays) ? savedWorkdays : autoWorkdays;
