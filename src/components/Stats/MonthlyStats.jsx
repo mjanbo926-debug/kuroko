@@ -42,7 +42,7 @@ function formatDate(dateStr) {
 }
 
 export default function MonthlyStats() {
-  const { patients, dailyReports, reports, settings, saveSettings } = useApp();
+  const { patients, dailyReports, reports, settings, saveSettings, scheduleOverrides } = useApp();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -83,7 +83,8 @@ export default function MonthlyStats() {
   const autoWorkdays = dates.filter(ds => {
     const dow = new Date(ds + 'T00:00:00').getDay();
     const inCustomHoliday = (settings?.holidays || []).some(h => ds >= h.start && ds <= h.end);
-    return dow !== 0 && dow !== 6 && !isJapaneseHoliday(ds) && !inCustomHoliday;
+    const fullPaidLeave = scheduleOverrides?.[ds]?.paidLeave?.type === 'full';
+    return dow !== 0 && dow !== 6 && !isJapaneseHoliday(ds) && !inCustomHoliday && !fullPaidLeave;
   }).length;
   const savedWorkdays = settings?.incentiveWorkdays?.[monthKey];
   const workdays = Number.isInteger(savedWorkdays) ? savedWorkdays : autoWorkdays;
@@ -188,7 +189,7 @@ export default function MonthlyStats() {
         </div>
         <div className="bg-white rounded-xl border border-purple-100 divide-y divide-gray-50 text-sm">
           <div className="flex items-center justify-between px-3 py-2">
-            <span className="text-gray-600">営業日数（土日祝を除く）</span>
+            <span className="text-gray-600">営業日数（土日祝・休業・終日有給を除く）</span>
             <div className="flex items-center gap-2">
               <input type="number" min="0" inputMode="numeric" value={workdaysDraft ?? workdays}
                 onChange={e => { setWorkdaysDraft(e.target.value); if (e.target.value !== '') setWorkdays(e.target.value); }}
